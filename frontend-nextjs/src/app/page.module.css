@@ -1,0 +1,99 @@
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.appHeader {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  padding: 32px 0;
+  text-align: center;
+  box-shadow: 0 2px 20px rgba(0, 0, 0, 0.1);
+}
+
+.appHeader h1 {
+  font-size: 36px;
+  font-weight: 700;
+  color: #2c3e50;
+  margin-bottom: 8px;
+  background: linear-gradient(45deg, #667eea, #764ba2);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.appHeader p {
+  font-size: 18px;
+  color: #6c757d;
+  font-weight: 400;
+}
+
+.appMain {
+  flex: 1;
+  padding: 40px 20px;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.contentSection {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 32px;
+  margin-top: 24px;
+}
+
+.appFooter {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  padding: 20px 0;
+  text-align: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  color: #6c757d;
+  font-size: 14px;
+}
+
+@media (max-width: 1024px) {
+  .contentSection {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  
+  .appHeader h1 {
+    font-size: 28px;
+  }
+  
+  .appHeader p {
+    font-size: 16px;
+  }
+  
+  .appMain {
+    padding: 24px 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  .appHeader {
+    padding: 24px 16px;
+  }
+  
+  .appHeader h1 {
+    font-size: 24px;
+  }
+  
+  .appHeader p {
+    font-size: 14px;
+  }
+  
+  .appMain {
+    padding: 16px 12px;
+  }
+  
+  .contentSection {
+    gap: 16px;
+  }
+}

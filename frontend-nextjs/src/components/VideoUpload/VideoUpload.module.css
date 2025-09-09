@@ -1,0 +1,134 @@
+.videoUpload {
+  background: #f8f9fa;
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 24px;
+  border: 2px dashed #dee2e6;
+}
+
+.videoUpload h2 {
+  margin: 0 0 20px 0;
+  color: #495057;
+  font-size: 24px;
+  text-align: center;
+}
+
+.uploadSection {
+  display: flex;
+  gap: 32px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.fileUpload, .urlUpload {
+  flex: 1;
+  min-width: 250px;
+}
+
+.fileUpload h3, .urlUpload h3 {
+  margin: 0 0 12px 0;
+  color: #6c757d;
+  font-size: 18px;
+  text-align: center;
+}
+
+.fileInput {
+  width: 100%;
+  padding: 12px;
+  border: 2px solid #dee2e6;
+  border-radius: 8px;
+  background: white;
+  margin-bottom: 8px;
+}
+
+.fileInput:focus {
+  outline: none;
+  border-color: #007bff;
+}
+
+.clearBtn {
+  background: #6c757d;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  margin-left: 8px;
+}
+
+.clearBtn:hover {
+  background: #5a6268;
+}
+
+.uploadInfo {
+  margin: 8px 0 0 0;
+  color: #6c757d;
+  font-size: 14px;
+  text-align: center;
+}
+
+.urlDivider {
+  font-weight: bold;
+  color: #6c757d;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  min-width: 40px;
+  justify-content: center;
+}
+
+.urlInputGroup {
+  display: flex;
+  gap: 8px;
+}
+
+.urlInput {
+  flex: 1;
+  padding: 12px;
+  border: 2px solid #dee2e6;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+.urlInput:focus {
+  outline: none;
+  border-color: #007bff;
+}
+
+.submitBtn {
+  background: #007bff;
+  color: white;
+  border: none;
+  padding: 12px 20px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.submitBtn:hover {
+  background: #0056b3;
+}
+
+.errorMessage {
+  background: #f8d7da;
+  color: #721c24;
+  padding: 12px;
+  border-radius: 8px;
+  margin-top: 16px;
+  border: 1px solid #f5c6cb;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .uploadSection {
+    flex-direction: column;
+  }
+  
+  .urlDivider {
+    transform: rotate(90deg);
+    padding: 16px 0;
+  }
+}

@@ -1,0 +1,209 @@
+.videoPlayerPlaceholder {
+  background: #000;
+  border-radius: 12px;
+  height: 400px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24px;
+}
+
+.placeholderContent {
+  text-align: center;
+  color: #fff;
+}
+
+.placeholderIcon {
+  font-size: 48px;
+  margin-bottom: 16px;
+}
+
+.placeholderContent p {
+  font-size: 18px;
+  margin: 0;
+  color: #ccc;
+}
+
+.videoPlayerContainer {
+  margin-bottom: 24px;
+}
+
+.videoWrapper {
+  position: relative;
+  background: #000;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.videoElement {
+  width: 100%;
+  height: 400px;
+  object-fit: contain;
+  display: block;
+  cursor: pointer;
+}
+
+.videoControls {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
+  padding: 16px;
+  color: white;
+}
+
+.controlsRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.controlBtn {
+  background: rgba(255,255,255,0.2);
+  border: none;
+  color: white;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  transition: background 0.2s;
+}
+
+.controlBtn:hover {
+  background: rgba(255,255,255,0.3);
+}
+
+.playPause {
+  font-size: 18px;
+}
+
+.timeDisplay {
+  font-size: 14px;
+  font-family: monospace;
+  min-width: 100px;
+  text-align: center;
+}
+
+.progressContainer {
+  flex: 1;
+  margin: 0 12px;
+}
+
+.progressSlider {
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.3);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+}
+
+.progressSlider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #007bff;
+  cursor: pointer;
+}
+
+.progressSlider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #007bff;
+  cursor: pointer;
+  border: none;
+}
+
+.volumeContainer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.volumeIcon {
+  font-size: 16px;
+}
+
+.volumeSlider {
+  width: 80px;
+  height: 4px;
+  background: rgba(255,255,255,0.3);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+}
+
+.volumeSlider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #007bff;
+  cursor: pointer;
+}
+
+.volumeSlider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #007bff;
+  cursor: pointer;
+  border: none;
+}
+
+.speedContainer {
+  display: flex;
+  align-items: center;
+}
+
+.speedSelect {
+  background: rgba(255,255,255,0.2);
+  border: 1px solid rgba(255,255,255,0.3);
+  color: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.speedSelect option {
+  background: #333;
+  color: white;
+}
+
+.fullscreen {
+  font-size: 20px;
+}
+
+@media (max-width: 768px) {
+  .videoElement {
+    height: 250px;
+  }
+  
+  .controlsRow {
+    gap: 8px;
+  }
+  
+  .timeDisplay {
+    font-size: 12px;
+    min-width: 80px;
+  }
+  
+  .volumeContainer {
+    display: none;
+  }
+  
+  .speedSelect {
+    font-size: 12px;
+    padding: 2px 4px;
+  }
+}

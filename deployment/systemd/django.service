@@ -1,0 +1,21 @@
+[Unit]
+Description=Video Analysis Django Application
+Requires=postgresql.service
+After=network.target postgresql.service
+
+[Service]
+Type=exec
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/video-analysis/backend/video_analysis
+Environment=PATH=/opt/video-analysis/venv/bin
+ExecStart=/opt/video-analysis/venv/bin/gunicorn -c /opt/video-analysis/backend/gunicorn.conf.py video_analysis.wsgi:application
+ExecReload=/bin/kill -s HUP $MAINPID
+KillMode=mixed
+TimeoutStopSec=5
+PrivateTmp=true
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

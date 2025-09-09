@@ -1,0 +1,19 @@
+[Unit]
+Description=Video Analysis Celery Beat
+After=network.target redis.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+EnvironmentFile=/opt/video-analysis/backend/.env
+WorkingDirectory=/opt/video-analysis/backend/video_analysis
+ExecStart=/opt/video-analysis/venv/bin/celery -A video_analysis beat \
+    --pidfile=/var/run/celery/beat.pid \
+    --logfile=/var/log/celery/beat.log \
+    --loglevel=INFO
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

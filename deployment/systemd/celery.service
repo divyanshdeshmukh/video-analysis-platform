@@ -1,0 +1,27 @@
+[Unit]
+Description=Video Analysis Celery Worker
+After=network.target redis.service
+
+[Service]
+Type=forking
+User=www-data
+Group=www-data
+EnvironmentFile=/opt/video-analysis/backend/.env
+WorkingDirectory=/opt/video-analysis/backend/video_analysis
+ExecStart=/opt/video-analysis/venv/bin/celery multi start worker1 \
+    -A video_analysis \
+    --pidfile=/var/run/celery/%n.pid \
+    --logfile=/var/log/celery/%n%I.log \
+    --loglevel=INFO
+ExecStop=/opt/video-analysis/venv/bin/celery multi stopwait worker1 \
+    --pidfile=/var/run/celery/%n.pid
+ExecReload=/opt/video-analysis/venv/bin/celery multi restart worker1 \
+    -A video_analysis \
+    --pidfile=/var/run/celery/%n.pid \
+    --logfile=/var/log/celery/%n%I.log \
+    --loglevel=INFO
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

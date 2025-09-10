@@ -1,0 +1,8 @@
+
+# Local env & build
+backend/.env
+backend/.venv/
+frontend-nextjs/.next/
+frontend-nextjs/node_modules/
+__pycache__/
+*.pyc

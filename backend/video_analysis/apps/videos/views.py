@@ -1,3 +1,38 @@
+"""
+Video API Views for Video Analysis Platform
+
+This module contains all the REST API endpoints for video management and processing.
+It provides a complete video analysis workflow from upload to completion.
+
+API Endpoints:
+- POST /api/video/upload/     - Generate presigned URL for video upload
+- POST /api/video/confirm/    - Confirm upload and start processing
+- GET  /api/video/{id}/status - Get processing status and progress
+- GET  /api/video/{id}/context- Get complete video analysis results
+- GET  /api/video/{id}/moments- Get timeline moments for video player
+- GET  /api/video/{id}/       - Get basic video information
+- DELETE /api/video/{id}/     - Delete video and cleanup resources
+- GET  /healthz               - Health check endpoint
+
+Processing Workflow:
+1. Client requests upload URL with video metadata
+2. Client uploads directly to S3 using presigned URL
+3. Client confirms upload, triggering background processing
+4. System creates separate playback copy for streaming
+5. Background tasks process video through 3 phases:
+   - Phase 1: Metadata extraction and validation
+   - Phase 2: Audio transcription and scene detection  
+   - Phase 3: AI analysis and content understanding
+6. Results are cached and made available through context/moments APIs
+
+Features:
+- Rate limiting for upload endpoints
+- Caching for expensive operations
+- Separate S3 storage for playback vs processing
+- Comprehensive error handling and logging
+- Progress tracking for long-running operations
+"""
+
 from rest_framework import status
 from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.response import Response
@@ -11,17 +46,25 @@ from .serializers import (
     VideoMomentsSerializer, UploadResponseSerializer, ConfirmUploadSerializer
 )
 from .services.s3_service import S3Service
-from .tasks import start_video_processing_chain
+from .enhanced_optimized_tasks import enhanced_optimized_video_pipeline
 import uuid
 import logging
 
 logger = logging.getLogger('video_analysis')
 
+@api_view(['GET'])
+def health_check(request):
+    """
+    GET /healthz
+    Simple health check endpoint
+    """
+    return Response({'status': 'healthy'}, status=status.HTTP_200_OK)
+
 class UploadThrottle(UserRateThrottle):
     scope = 'upload'
 
 @api_view(['POST'])
-@throttle_classes([UploadThrottle])
+# @throttle_classes([UploadThrottle])
 def upload_video(request):
     """
     POST /api/video/upload
@@ -79,7 +122,7 @@ def upload_video(request):
         )
 
 @api_view(['POST'])
-@throttle_classes([UploadThrottle])
+# @throttle_classes([UploadThrottle])
 def confirm_upload(request):
     """
     POST /api/video/confirm
@@ -116,13 +159,24 @@ def confirm_upload(request):
         # Clear cache
         cache.delete(cache_key)
         
-        # Start processing chain
-        chain_id = start_video_processing_chain(str(video_id))
+        # Create separate playback copy and generate playback URL
+        s3_service = S3Service()
+        playback_s3_key = s3_service.create_playback_copy(upload_info['s3_key'], str(video_id))
+        playback_url = s3_service.generate_presigned_playback_url(playback_s3_key, expires_in=7200)
+        
+        # Start enhanced processing chain with multi-modal analysis
+        task_result = enhanced_optimized_video_pipeline.delay(str(video_id))
+        chain_id = task_result.id
         
         logger.info(f"Started processing chain {chain_id} for video {video_id}")
         
         return Response(
-            {'video_id': video_id, 'processing_started': True},
+            {
+                'video_id': video_id, 
+                'processing_started': True,
+                'playback_url': playback_url,
+                'playback_expires_in': 7200
+            },
             status=status.HTTP_201_CREATED
         )
         

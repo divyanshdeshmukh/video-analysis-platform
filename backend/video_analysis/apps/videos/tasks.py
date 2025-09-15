@@ -1,527 +1,247 @@
-from celery import shared_task, chain
+from celery import shared_task, group, chain
 from django.utils import timezone
 from django.conf import settings
-from .models import Video, Scene, Keyframe, TranscriptSpan, TranscriptWord, ProcessingLog
+from django.core.cache import cache
 from .services.s3_service import S3Service
-from .services.video_processing import VideoProcessor
-from .services.ai_service import AIService
+from .services.optimized_video_processor import OptimizedVideoProcessor
+from .services.ai_analysis_service import AIAnalysisService
 import tempfile
 import os
-import logging
-import time
-from typing import Dict, Any
 import json
+import logging
+from typing import Dict, Any
 
 logger = logging.getLogger('video_analysis')
 
 @shared_task(bind=True, max_retries=3)
-def process_video_phase1(self, video_id: str) -> Dict[str, Any]:
+def process_video_optimized(self, video_id: str, s3_key: str) -> Dict[str, Any]:
     """
-    Phase 1: <2s - Validate MIME/codec, reject >180s, create Video row, 
-    extract metadata, generate thumbnail
-    """
-    start_time = timezone.now()
-    video = Video.objects.get(id=video_id)
-    
-    try:
-        # Create processing log
-        log = ProcessingLog.objects.create(
-            video=video,
-            phase='phase1',
-            started_at=start_time
-        )
-        
-        # Update video phase
-        video.phase = 'phase1'
-        video.phase1_progress = 10
-        video.save()
-        
-        s3_service = S3Service()
-        video_processor = VideoProcessor()
-        
-        # Download video file temporarily
-        with tempfile.NamedTemporaryFile(suffix='.mp4', delete=False) as temp_file:
-            temp_path = temp_file.name
-            
-        try:
-            s3_service.download_file(video.s3_key, temp_path)
-            video.phase1_progress = 30
-            video.save()
-            
-            # Validate video metadata (must be <2s)
-            metadata = video_processor.validate_video_metadata(temp_path)
-            video.phase1_progress = 60
-            video.save()
-            
-            # Update video with metadata
-            video.duration = metadata['duration']
-            video.width = metadata['width']
-            video.height = metadata['height']
-            video.fps = metadata['fps']
-            video.codec = metadata['codec']
-            video.phase1_progress = 80
-            video.save()
-            
-            # Generate thumbnail
-            with tempfile.NamedTemporaryFile(suffix='.jpg', delete=False) as thumb_file:
-                thumb_path = thumb_file.name
-                
-            video_processor.generate_thumbnail(temp_path, thumb_path)
-            
-            # Upload thumbnail to S3
-            thumb_s3_key = f"thumbnails/{video_id}.jpg"
-            s3_service.upload_file(thumb_path, thumb_s3_key, 'image/jpeg')
-            
-            # Clean up
-            os.unlink(thumb_path)
-            
-            video.phase1_progress = 100
-            video.phase = 'phase2'
-            video.save()
-            
-        finally:
-            os.unlink(temp_path)
-        
-        # Complete log
-        completed_at = timezone.now()
-        latency_ms = int((completed_at - start_time).total_seconds() * 1000)
-        
-        log.completed_at = completed_at
-        log.latency_ms = latency_ms
-        log.success = True
-        log.save()
-        
-        logger.info(f"Phase 1 completed for video {video_id} in {latency_ms}ms")
-        
-        return {
-            'video_id': video_id,
-            'phase': 'phase1',
-            'success': True,
-            'latency_ms': latency_ms
-        }
-        
-    except Exception as e:
-        # Log error
-        video.phase = 'failed'
-        video.error_phase = 'phase1'
-        video.error_message = str(e)
-        video.save()
-        
-        log.error_message = str(e)
-        log.success = False
-        log.completed_at = timezone.now()
-        log.save()
-        
-        logger.error(f"Phase 1 failed for video {video_id}: {e}")
-        raise self.retry(exc=e, countdown=60)
-
-@shared_task(bind=True, max_retries=3)
-def process_video_phase2(self, video_id: str) -> Dict[str, Any]:
-    """
-    Phase 2: <10s - Transcribe audio, detect scenes, extract keyframes,
-    chunk transcript, embed spans, enable chat
+    Optimized video processing pipeline:
+    1. Download video from S3
+    2. Extract metadata and validate
+    3. Extract audio and transcribe with Whisper
+    4. Extract snapshots (1 per second)
+    5. Store results in Redis for AI analysis
     """
     start_time = timezone.now()
-    video = Video.objects.get(id=video_id)
+    processor = OptimizedVideoProcessor()
+    s3_service = S3Service()
     
     try:
-        # Create processing log
-        log = ProcessingLog.objects.create(
-            video=video,
-            phase='phase2',
-            started_at=start_time
-        )
+        # Update status in Redis
+        cache.set(f"video_status:{video_id}", json.dumps({
+            'status': 'processing',
+            'stage': 'download',
+            'started_at': start_time.isoformat()
+        }), 3600)
         
-        video.phase = 'phase2'
-        video.phase2_progress = 5
-        video.save()
+        processor.update_progress(video_id, "download", 10, "Downloading video from S3...")
         
-        s3_service = S3Service()
-        video_processor = VideoProcessor()
-        ai_service = AIService()
+        # Create temporary files
+        with tempfile.NamedTemporaryFile(suffix='.mp4', delete=False) as temp_video_file:
+            temp_video_path = temp_video_file.name
         
-        # Download video file
-        with tempfile.NamedTemporaryFile(suffix='.mp4', delete=False) as temp_file:
-            temp_path = temp_file.name
-            
-        with tempfile.NamedTemporaryFile(suffix='.mp3', delete=False) as audio_file:
-            audio_path = audio_file.name
-            
-        try:
-            s3_service.download_file(video.s3_key, temp_path)
-            video.phase2_progress = 10
-            video.save()
-            
-            # Extract audio for transcription
-            video_processor.extract_audio(temp_path, audio_path)
-            video.phase2_progress = 20
-            video.save()
-            
-            # Transcribe audio with timestamps
-            transcription_result = ai_service.transcribe_audio(audio_path)
-            transcript_data = transcription_result['transcript']
-            
-            video.phase2_progress = 40
-            video.save()
-            
-            # Detect scenes
-            scenes_data = video_processor.detect_scenes(temp_path)
-            video.phase2_progress = 55
-            video.save()
-            
-            # Create scene objects
-            scenes = []
-            for scene_data in scenes_data:
-                scene = Scene.objects.create(
-                    video=video,
-                    scene_number=scene_data['scene_number'],
-                    start_time=scene_data['start_time'],
-                    end_time=scene_data['end_time'],
-                    confidence=scene_data['confidence']
-                )
-                scenes.append(scene)
-            
-            video.has_scenes = True
-            video.phase2_progress = 65
-            video.save()
-            
-            # Extract keyframes
-            with tempfile.TemporaryDirectory() as keyframes_dir:
-                keyframes_data = video_processor.extract_keyframes(
-                    temp_path, scenes_data, keyframes_dir
-                )
-                
-                # Upload keyframes and create objects
-                keyframes = []
-                for kf_data in keyframes_data:
-                    # Upload keyframe to S3
-                    s3_key = f"keyframes/{video_id}/{kf_data['filename']}"
-                    s3_service.upload_file(kf_data['local_path'], s3_key, 'image/jpeg')
-                    
-                    # Find corresponding scene
-                    scene = next((s for s in scenes if s.scene_number == kf_data['scene_number']), None)
-                    
-                    keyframe = Keyframe.objects.create(
-                        video=video,
-                        scene=scene,
-                        frame_number=kf_data['frame_number'],
-                        timestamp=kf_data['timestamp'],
-                        s3_key=s3_key
-                    )
-                    keyframes.append(keyframe)
-            
-            video.has_keyframes = True
-            video.phase2_progress = 75
-            video.save()
-            
-            # Chunk transcript into 5-15s spans
-            transcript_spans = self._chunk_transcript(transcript_data, video)
-            video.phase2_progress = 85
-            video.save()
-            
-            # Create embeddings for transcript spans
-            span_texts = [span.text for span in transcript_spans]
-            embeddings = ai_service.create_embeddings_batch(span_texts)
-            
-            for span, embedding in zip(transcript_spans, embeddings):
-                span.embedding = embedding
-                span.save()
-            
-            video.has_transcript = True
-            video.chat_ready = True
-            video.phase2_progress = 100
-            video.phase = 'phase3'
-            video.save()
-            
-        finally:
-            os.unlink(temp_path)
-            os.unlink(audio_path)
+        with tempfile.NamedTemporaryFile(suffix='.mp3', delete=False) as temp_audio_file:
+            temp_audio_path = temp_audio_file.name
         
-        # Complete log
-        completed_at = timezone.now()
-        latency_ms = int((completed_at - start_time).total_seconds() * 1000)
-        
-        log.completed_at = completed_at
-        log.latency_ms = latency_ms
-        log.success = True
-        log.tokens_in = transcription_result.get('tokens_in', 0)
-        log.tokens_out = transcription_result.get('tokens_out', 0)
-        log.provider = 'openai'
-        log.save()
-        
-        logger.info(f"Phase 2 completed for video {video_id} in {latency_ms}ms")
-        
-        return {
-            'video_id': video_id,
-            'phase': 'phase2',
-            'success': True,
-            'latency_ms': latency_ms
-        }
-        
-    except Exception as e:
-        video.phase = 'failed'
-        video.error_phase = 'phase2'
-        video.error_message = str(e)
-        video.save()
-        
-        log.error_message = str(e)
-        log.success = False
-        log.completed_at = timezone.now()
-        log.save()
-        
-        logger.error(f"Phase 2 failed for video {video_id}: {e}")
-        raise self.retry(exc=e, countdown=60)
-
-@shared_task(bind=True, max_retries=3)
-def process_video_phase3(self, video_id: str) -> Dict[str, Any]:
-    """
-    Phase 3: <60s - Caption keyframes, run OCR, embed captions/OCR,
-    produce scene summaries, build unified index
-    """
-    start_time = timezone.now()
-    video = Video.objects.get(id=video_id)
-    
-    try:
-        # Create processing log
-        log = ProcessingLog.objects.create(
-            video=video,
-            phase='phase3',
-            started_at=start_time
-        )
-        
-        video.phase = 'phase3'
-        video.phase3_progress = 5
-        video.save()
-        
-        s3_service = S3Service()
-        ai_service = AIService()
-        
-        # Caption keyframes with Claude
-        keyframes = video.keyframes.all()
-        total_keyframes = len(keyframes)
-        
-        caption_results = []
-        for i, keyframe in enumerate(keyframes):
-            with tempfile.NamedTemporaryFile(suffix='.jpg', delete=False) as temp_file:
-                temp_path = temp_file.name
-                
+        with tempfile.TemporaryDirectory() as temp_snapshots_dir:
             try:
-                # Download keyframe
-                s3_service.download_file(keyframe.s3_key, temp_path)
+                # Download video from S3
+                s3_service.download_file(s3_key, temp_video_path)
+                processor.update_progress(video_id, "download", 100, "Video downloaded successfully")
                 
-                # Generate caption
-                caption_result = ai_service.caption_image(temp_path, video.filename)
-                keyframe.caption = caption_result['caption']
+                # Phase 1: Validate and extract metadata
+                metadata = processor.validate_and_extract_metadata(temp_video_path, video_id)
                 
-                # Create embedding for caption
-                caption_embedding = ai_service.create_embedding(keyframe.caption)
-                keyframe.caption_embedding = caption_embedding
-                keyframe.save()
+                # Phase 2: Parallel processing - Audio extraction and snapshot extraction
+                processor.update_progress(video_id, "processing", 10, "Starting parallel processing...")
                 
-                caption_results.append(caption_result)
+                # Extract audio for transcription
+                processor.extract_audio_for_transcription(temp_video_path, temp_audio_path, video_id)
                 
-                # Optional OCR
-                if settings.USE_OCR:
-                    try:
-                        ocr_result = self._extract_ocr(temp_path)
-                        if ocr_result['text']:
-                            keyframe.ocr_text = ocr_result['text']
-                            keyframe.ocr_confidence = ocr_result['confidence']
-                            
-                            # Create OCR embedding
-                            ocr_embedding = ai_service.create_embedding(ocr_result['text'])
-                            keyframe.ocr_embedding = ocr_embedding
-                            keyframe.save()
-                    except Exception as ocr_e:
-                        logger.warning(f"OCR failed for keyframe {keyframe.id}: {ocr_e}")
+                # Transcribe with OpenAI Whisper
+                transcript_data = processor.transcribe_with_whisper(temp_audio_path, video_id)
                 
-                # Update progress
-                progress = 10 + int((i + 1) / total_keyframes * 60)  # 10-70%
-                video.phase3_progress = progress
-                video.save()
+                # Extract snapshots (1 per second)
+                snapshots = processor.extract_snapshots_every_second(
+                    temp_video_path, temp_snapshots_dir, video_id, metadata['duration']
+                )
+                
+                # Upload snapshots to S3
+                processor.update_progress(video_id, "upload", 10, "Uploading snapshots to S3...")
+                uploaded_snapshots = []
+                
+                for i, snapshot in enumerate(snapshots):
+                    s3_snapshot_key = f"snapshots/{video_id}/{snapshot['filename']}"
+                    s3_service.upload_file(snapshot['local_path'], s3_snapshot_key, 'image/jpeg')
+                    
+                    snapshot['s3_key'] = s3_snapshot_key
+                    uploaded_snapshots.append(snapshot)
+                    
+                    # Update progress
+                    progress = int((i + 1) / len(snapshots) * 80) + 10
+                    processor.update_progress(video_id, "upload", progress, f"Uploaded {i+1}/{len(snapshots)} snapshots")
+                
+                # Generate and upload thumbnail
+                thumbnail_path = os.path.join(temp_snapshots_dir, "thumbnail.jpg")
+                processor.generate_thumbnail(temp_video_path, thumbnail_path, 1.0)
+                
+                thumbnail_s3_key = f"thumbnails/{video_id}.jpg"
+                s3_service.upload_file(thumbnail_path, thumbnail_s3_key, 'image/jpeg')
+                processor.update_progress(video_id, "upload", 100, "All files uploaded to S3")
+                
+                # Store processing data in Redis for AI analysis
+                processor.store_processing_data_in_redis(video_id, transcript_data, uploaded_snapshots, metadata)
+                
+                # Update status - ready for AI analysis
+                cache.set(f"video_status:{video_id}", json.dumps({
+                    'status': 'ready_for_analysis',
+                    'stage': 'completed_processing',
+                    'metadata': metadata,
+                    'transcript_length': len(transcript_data['text']),
+                    'snapshots_count': len(uploaded_snapshots),
+                    'processed_at': timezone.now().isoformat()
+                }), 3600)
+                
+                completed_at = timezone.now()
+                processing_time = (completed_at - start_time).total_seconds()
+                
+                logger.info(f"Video processing completed for {video_id} in {processing_time:.1f}s")
+                
+                # Trigger AI analysis
+                analyze_video_with_ai.delay(video_id)
+                
+                return {
+                    'video_id': video_id,
+                    'status': 'processing_completed',
+                    'processing_time_seconds': processing_time,
+                    'transcript_length': len(transcript_data['text']),
+                    'snapshots_count': len(uploaded_snapshots),
+                    'metadata': metadata
+                }
                 
             finally:
-                os.unlink(temp_path)
+                # Cleanup temporary files
+                try:
+                    os.unlink(temp_video_path)
+                    os.unlink(temp_audio_path)
+                except:
+                    pass
         
-        video.has_captions = True
-        if settings.USE_OCR:
-            video.has_ocr = True
-        video.phase3_progress = 75
-        video.save()
+    except Exception as e:
+        # Update error status
+        cache.set(f"video_status:{video_id}", json.dumps({
+            'status': 'failed',
+            'stage': 'processing',
+            'error': str(e),
+            'failed_at': timezone.now().isoformat()
+        }), 3600)
         
-        # Generate scene summaries
-        scenes = video.scenes.all()
-        for scene in scenes:
-            # Get transcript text for this scene
-            scene_spans = video.transcript_spans.filter(
-                start_time__gte=scene.start_time,
-                end_time__lte=scene.end_time
-            )
-            scene_text = ' '.join([span.text for span in scene_spans])
-            
-            # Get keyframes context for this scene
-            scene_keyframes = scene.keyframes.filter(caption__isnull=False)
-            keyframes_context = ' '.join([kf.caption for kf in scene_keyframes])
-            
-            if scene_text:
-                summary_result = ai_service.generate_scene_summary(scene_text, keyframes_context)
-                scene.summary = summary_result['summary']
-                
-                # Create embedding for summary
-                summary_embedding = ai_service.create_embedding(scene.summary)
-                scene.summary_embedding = summary_embedding
-                scene.save()
+        processor.update_progress(video_id, "error", 0, f"Processing failed: {str(e)}")
+        logger.error(f"Video processing failed for {video_id}: {e}")
+        raise self.retry(exc=e, countdown=60)
+
+@shared_task(bind=True, max_retries=2)
+def analyze_video_with_ai(self, video_id: str) -> Dict[str, Any]:
+    """
+    AI analysis phase using Anthropic Claude:
+    1. Get processing data from Redis
+    2. Send transcript + snapshots to Claude
+    3. Store comprehensive analysis in Redis
+    4. Notify user that video is ready
+    """
+    start_time = timezone.now()
+    ai_service = AIAnalysisService()
+    
+    try:
+        # Update status
+        cache.set(f"video_status:{video_id}", json.dumps({
+            'status': 'analyzing',
+            'stage': 'ai_analysis',
+            'started_at': start_time.isoformat()
+        }), 3600)
         
-        video.phase3_progress = 95
-        video.save()
+        # Perform comprehensive AI analysis
+        analysis_results = ai_service.analyze_video_comprehensive(video_id)
         
-        # Mark as completed
-        video.phase = 'completed'
-        video.phase3_progress = 100
-        video.save()
+        # Update final status - ready for questions
+        cache.set(f"video_status:{video_id}", json.dumps({
+            'status': 'ready',
+            'stage': 'completed',
+            'analyzed_at': timezone.now().isoformat(),
+            'analysis_summary': analysis_results.get('summary', '')[:200],
+            'key_moments_count': len(analysis_results.get('key_moments', [])),
+            'main_topics': analysis_results.get('main_topics', [])
+        }), 3600)
         
-        # Complete log
         completed_at = timezone.now()
-        latency_ms = int((completed_at - start_time).total_seconds() * 1000)
+        analysis_time = (completed_at - start_time).total_seconds()
         
-        # Sum up all tokens from caption results
-        total_tokens_in = sum([r.get('tokens_in', 0) for r in caption_results])
-        total_tokens_out = sum([r.get('tokens_out', 0) for r in caption_results])
-        
-        log.completed_at = completed_at
-        log.latency_ms = latency_ms
-        log.success = True
-        log.tokens_in = total_tokens_in
-        log.tokens_out = total_tokens_out
-        log.provider = 'anthropic'
-        log.save()
-        
-        logger.info(f"Phase 3 completed for video {video_id} in {latency_ms}ms")
+        logger.info(f"AI analysis completed for {video_id} in {analysis_time:.1f}s")
         
         return {
             'video_id': video_id,
-            'phase': 'phase3',
-            'success': True,
-            'latency_ms': latency_ms
+            'status': 'analysis_completed',
+            'analysis_time_seconds': analysis_time,
+            'key_moments_count': len(analysis_results.get('key_moments', [])),
+            'main_topics': analysis_results.get('main_topics', [])
         }
         
     except Exception as e:
-        video.phase = 'failed'
-        video.error_phase = 'phase3'
-        video.error_message = str(e)
-        video.save()
+        # Update error status
+        cache.set(f"video_status:{video_id}", json.dumps({
+            'status': 'analysis_failed',
+            'stage': 'ai_analysis',
+            'error': str(e),
+            'failed_at': timezone.now().isoformat()
+        }), 3600)
         
-        log.error_message = str(e)
-        log.success = False
-        log.completed_at = timezone.now()
-        log.save()
-        
-        logger.error(f"Phase 3 failed for video {video_id}: {e}")
-        raise self.retry(exc=e, countdown=60)
+        ai_service.update_progress(video_id, "error", 0, f"AI analysis failed: {str(e)}")
+        logger.error(f"AI analysis failed for {video_id}: {e}")
+        raise self.retry(exc=e, countdown=120)
 
 @shared_task
-def start_video_processing_chain(video_id: str):
-    """Start the 3-phase processing chain"""
-    logger.info(f"Starting processing chain for video {video_id}")
+def start_optimized_video_pipeline(video_id: str, s3_key: str):
+    """Start the optimized video processing and analysis pipeline"""
+    logger.info(f"Starting optimized pipeline for video {video_id}")
     
-    # Create and execute the chain
-    processing_chain = chain(
-        process_video_phase1.s(video_id),
-        process_video_phase2.s(video_id),
-        process_video_phase3.s(video_id)
+    # Sequential pipeline: Processing → AI Analysis
+    pipeline = chain(
+        process_video_optimized.s(video_id, s3_key),
+        # AI analysis is triggered from within process_video_optimized
     )
     
-    result = processing_chain.apply_async()
+    result = pipeline.apply_async()
     return result.id
 
-def _chunk_transcript(transcript_data: Dict[str, Any], video: Video) -> list:
-    """Chunk transcript into 5-15 second spans with embeddings"""
-    words = transcript_data.get('words', [])
-    segments = transcript_data.get('segments', [])
-    
-    if not words and not segments:
-        # Fallback: create single span
-        span = TranscriptSpan.objects.create(
-            video=video,
-            span_number=1,
-            start_time=0,
-            end_time=video.duration or 0,
-            text=transcript_data.get('text', ''),
-            confidence=1.0
-        )
-        return [span]
-    
-    spans = []
-    current_span_text = []
-    current_start_time = 0
-    span_number = 1
-    
-    # Use segments if available, otherwise use words
-    items = segments if segments else words
-    
-    for i, item in enumerate(items):
-        item_start = item.get('start', 0)
-        item_end = item.get('end', 0)
-        item_text = item.get('text', item.get('word', ''))
-        
-        if not current_span_text:
-            current_start_time = item_start
-        
-        current_span_text.append(item_text)
-        
-        # Check if we should end this span (5-15 seconds)
-        duration = item_end - current_start_time
-        is_last_item = i == len(items) - 1
-        
-        if duration >= 5 and (duration >= 15 or is_last_item or 
-                              (i + 1 < len(items) and items[i + 1].get('start', 0) - item_end > 1)):
-            
-            # Create span
-            span = TranscriptSpan.objects.create(
-                video=video,
-                span_number=span_number,
-                start_time=current_start_time,
-                end_time=item_end,
-                text=' '.join(current_span_text).strip(),
-                confidence=item.get('confidence', 1.0)
-            )
-            spans.append(span)
-            
-            # Reset for next span
-            current_span_text = []
-            span_number += 1
-    
-    logger.info(f"Created {len(spans)} transcript spans for video {video.id}")
-    return spans
-
-def _extract_ocr(image_path: str) -> Dict[str, Any]:
-    """Extract text from image using PaddleOCR"""
+@shared_task
+def cleanup_expired_videos():
+    """Cleanup task to remove expired video data from Redis"""
     try:
-        from paddleocr import PaddleOCR
-        
-        ocr = PaddleOCR(use_angle_cls=True, lang='en', show_log=False)
-        result = ocr.ocr(image_path, cls=True)
-        
-        extracted_texts = []
-        confidences = []
-        
-        if result and result[0]:
-            for line in result[0]:
-                if line[1][0]:  # Text exists
-                    extracted_texts.append(line[1][0])
-                    confidences.append(line[1][1])
-        
-        combined_text = ' '.join(extracted_texts)
-        avg_confidence = sum(confidences) / len(confidences) if confidences else 0
-        
-        return {
-            'text': combined_text,
-            'confidence': avg_confidence
-        }
-        
-    except ImportError:
-        logger.warning("PaddleOCR not installed, skipping OCR")
-        return {'text': '', 'confidence': 0}
+        # This would run daily to clean up any expired data
+        # Redis TTL handles most cleanup automatically
+        logger.info("Cleanup task completed")
+        return {"status": "completed"}
     except Exception as e:
-        logger.error(f"OCR extraction failed: {e}")
-        return {'text': '', 'confidence': 0}
+        logger.error(f"Cleanup task failed: {e}")
+        raise
+
+@shared_task 
+def get_video_progress(video_id: str) -> Dict[str, Any]:
+    """Get current processing progress for a video"""
+    try:
+        # Get progress from Redis
+        progress_data = cache.get(f"progress:{video_id}")
+        if progress_data:
+            return json.loads(progress_data)
+        
+        # Get status from Redis
+        status_data = cache.get(f"video_status:{video_id}")
+        if status_data:
+            return json.loads(status_data)
+        
+        return {"status": "not_found", "message": "Video not found"}
+        
+    except Exception as e:
+        logger.error(f"Failed to get progress for video {video_id}: {e}")
+        return {"status": "error", "message": str(e)}

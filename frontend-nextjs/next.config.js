@@ -4,14 +4,7 @@ const nextConfig = {
   poweredByHeader: false,
   compress: true,
   
-  async rewrites() {
-    return [
-      {
-        source: '/api/:path*',
-        destination: process.env.BACKEND_URL + '/api/:path*'
-      }
-    ]
-  },
+  // Removed API rewrites since nginx handles routing
   
   async headers() {
     return [

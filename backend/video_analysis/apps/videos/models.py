@@ -1,3 +1,28 @@
+"""
+Django Models for Video Analysis Platform
+
+This module defines the database schema for the video analysis system.
+It uses PostgreSQL with pgvector extension for vector storage and semantic search.
+
+Core Models:
+- Video: Main video entity with metadata, processing status, and analysis flags
+- Scene: Video scene segmentation with timestamps and descriptions
+- Keyframe: Important video frames with captions and OCR text
+- TranscriptSpan: Speech transcription segments with timing
+- TranscriptWord: Individual word-level transcription data
+- ProcessingLog: Audit trail for video processing operations
+
+Database Design:
+- Uses UUID primary keys for security and scalability
+- Tracks processing phases with progress percentages
+- Stores S3 references for video files and generated assets
+- Supports vector embeddings for semantic search
+- Includes comprehensive metadata for AI analysis results
+
+The schema supports the complete video analysis workflow from upload
+through processing to final AI-powered insights and search capabilities.
+"""
+
 from django.db import models
 from django.contrib.postgres.fields import ArrayField
 from pgvector.django import VectorField

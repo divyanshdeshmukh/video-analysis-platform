@@ -1,0 +1,253 @@
+.progressContainer {
+  background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+  border-radius: 12px;
+  padding: 24px;
+  margin: 20px 0;
+  border: 1px solid #dee2e6;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  position: relative;
+  overflow: hidden;
+}
+
+.progressContainer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+}
+
+.progressHeader {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.progressHeader h3 {
+  margin: 0 0 8px 0;
+  color: #2c3e50;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
+.stageName {
+  color: #6c757d;
+  font-size: 1rem;
+  margin: 0;
+  font-weight: 500;
+}
+
+.progressBar {
+  position: relative;
+  background-color: #e9ecef;
+  border-radius: 8px;
+  height: 12px;
+  overflow: hidden;
+  margin-bottom: 16px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.progressFill {
+  height: 100%;
+  background: linear-gradient(90deg, #3742fa 0%, #2f3542 100%);
+  border-radius: 8px;
+  transition: width 0.3s ease, background-color 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.progressFill::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.2),
+    transparent
+  );
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.progressText {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #2c3e50;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
+}
+
+.progressMessage {
+  text-align: center;
+  margin-bottom: 20px;
+  min-height: 24px;
+}
+
+.statusMessage {
+  color: #495057;
+  font-size: 0.95rem;
+}
+
+.errorMessage {
+  color: #dc3545;
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+.successMessage {
+  color: #28a745;
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+.readyNotification {
+  background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+  border: 1px solid #c3e6cb;
+  border-radius: 8px;
+  padding: 20px;
+  margin-top: 16px;
+  text-align: center;
+}
+
+.notificationContent h4 {
+  margin: 0 0 12px 0;
+  color: #155724;
+  font-size: 1.2rem;
+}
+
+.notificationContent p {
+  margin: 0 0 16px 0;
+  color: #155724;
+  opacity: 0.9;
+}
+
+.features {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+.features li {
+  color: #155724;
+  font-size: 0.9rem;
+  opacity: 0.8;
+  text-align: left;
+}
+
+.processingSteps {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid #dee2e6;
+}
+
+.stepsList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: #ffffff;
+  border-radius: 8px;
+  border: 1px solid #e9ecef;
+  transition: all 0.3s ease;
+}
+
+.step.active {
+  background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
+  border-color: #2196f3;
+  transform: scale(1.02);
+}
+
+.step.completed {
+  background: linear-gradient(135deg, #e8f5e8 0%, #c8e6c9 100%);
+  border-color: #4caf50;
+}
+
+.stepNumber {
+  background: #6c757d;
+  color: white;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.step.active .stepNumber {
+  background: #2196f3;
+  animation: pulse 1.5s infinite;
+}
+
+.step.completed .stepNumber {
+  background: #4caf50;
+}
+
+@keyframes pulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+.stepLabel {
+  font-size: 0.9rem;
+  color: #495057;
+  font-weight: 500;
+}
+
+.step.active .stepLabel {
+  color: #1976d2;
+  font-weight: 600;
+}
+
+.step.completed .stepLabel {
+  color: #2e7d32;
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+  .progressContainer {
+    padding: 16px;
+    margin: 16px 0;
+  }
+  
+  .progressHeader h3 {
+    font-size: 1.2rem;
+  }
+  
+  .stageName {
+    font-size: 0.9rem;
+  }
+  
+  .stepsList {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  
+  .features {
+    grid-template-columns: 1fr;
+  }
+}

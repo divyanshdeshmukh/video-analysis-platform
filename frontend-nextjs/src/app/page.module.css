@@ -47,6 +47,90 @@
   margin-top: 24px;
 }
 
+.videoSection {
+  background: white;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+}
+
+.chatSection {
+  background: white;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+  min-height: 400px;
+}
+
+.readyBanner {
+  background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+  border: 1px solid #c3e6cb;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.readyBanner h3 {
+  margin: 0 0 8px 0;
+  color: #155724;
+  font-size: 1.2rem;
+}
+
+.readyBanner p {
+  margin: 0;
+  color: #155724;
+  opacity: 0.9;
+}
+
+.waitingMessage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 300px;
+  text-align: center;
+  background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+  border-radius: 8px;
+  padding: 32px;
+}
+
+.waitingMessage h3 {
+  margin: 0 0 12px 0;
+  color: #495057;
+  font-size: 1.3rem;
+}
+
+.waitingMessage p {
+  margin: 0;
+  color: #6c757d;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.newVideoSection {
+  margin-top: 24px;
+  text-align: center;
+}
+
+.newVideoBtn {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 24px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+}
+
+.newVideoBtn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+}
+
 .appFooter {
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(10px);

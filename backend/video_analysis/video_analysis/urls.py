@@ -1,13 +1,9 @@
 from django.contrib import admin
 from django.urls import path, include
-from django.http import JsonResponse
-
-def health_check(request):
-    return JsonResponse({'status': 'healthy'})
+from apps.videos.views import health_check
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include('apps.videos.urls')),
-    path('api/', include('apps.chat.urls')),
     path('healthz/', health_check, name='health_check'),
 ]

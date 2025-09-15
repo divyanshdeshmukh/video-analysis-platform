@@ -152,6 +152,3 @@ class UploadResponseSerializer(serializers.Serializer):
 
 class ConfirmUploadSerializer(serializers.Serializer):
     video_id = serializers.UUIDField()
-    filename = serializers.CharField(max_length=255)
-    content_type = serializers.CharField(max_length=100)
-    file_size = serializers.IntegerField(min_value=1)
